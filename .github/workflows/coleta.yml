@@ -1,0 +1,63 @@
+name: Coleta mensal
+
+# Coleta o mes anterior nas APIs publicas, reprocessa o pipeline e publica as
+# camadas silver/gold como artefato. Serve de alternativa a um servidor sempre
+# ligado: a base e reconstruida por agendamento e baixada pela API no deploy.
+#
+# Se preferir gravar em banco (Postgres/Supabase), troque o passo de artefato
+# por um de carga - o restante do fluxo nao muda.
+
+on:
+  schedule:
+    - cron: "17 6 3 * *" # dia 3 de cada mes, 06:17 UTC (03:17 em Brasilia)
+  workflow_dispatch:
+    inputs:
+      inicio:
+        description: "Data inicial (AAAA-MM-DD)"
+        required: false
+      fim:
+        description: "Data final (AAAA-MM-DD)"
+        required: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -e .
+
+      - name: Definir janela
+        id: janela
+        run: |
+          if [ -n "${{ inputs.inicio }}" ]; then
+            echo "inicio=${{ inputs.inicio }}" >> "$GITHUB_OUTPUT"
+            echo "fim=${{ inputs.fim }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "inicio=$(date -d 'last month' +%Y-%m-01)" >> "$GITHUB_OUTPUT"
+            echo "fim=$(date -d "$(date +%Y-%m-01) -1 day" +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Coletar do PNCP
+        run: |
+          python scripts/coletar.py --fonte pncp \
+            --inicio "${{ steps.janela.outputs.inicio }}" \
+            --fim "${{ steps.janela.outputs.fim }}"
+
+      - name: Reprocessar pipeline
+        run: python scripts/rodar_pipeline.py --json
+
+      - name: Publicar camadas processadas
+        uses: actions/upload-artifact@v4
+        with:
+          name: base-${{ steps.janela.outputs.inicio }}
+          path: |
+            data/silver
+            data/gold
+          retention-days: 90

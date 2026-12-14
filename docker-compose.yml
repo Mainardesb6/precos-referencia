@@ -1,0 +1,47 @@
+# Execucao local ou em VPS com um comando.
+#
+#   docker compose up -d --build        sobe a API em http://localhost:8000
+#   docker compose run --rm coleta coleta --fonte pncp --inicio 2026-01-01 --fim 2026-01-31
+#   docker compose run --rm pipeline
+#
+# O volume "dados" e o que importa: a imagem e descartavel, a base persiste.
+
+services:
+  api:
+    build: .
+    image: precos-referencia:latest
+    restart: unless-stopped
+    ports:
+      - "${PRECOS_PORTA:-8000}:8000"
+    environment:
+      PRECOS_DATA_DIR: /dados
+      PRECOS_WORKERS: "2"
+      # Em 1, gera base sintetica quando o volume esta vazio. Em producao: 0.
+      PRECOS_SEED_SINTETICO: "${PRECOS_SEED_SINTETICO:-1}"
+    volumes:
+      - dados:/dados
+
+  # Tarefas em lote: sobem, executam e encerram. Compartilham o mesmo volume.
+  pipeline:
+    build: .
+    image: precos-referencia:latest
+    profiles: ["tarefas"]
+    environment:
+      PRECOS_DATA_DIR: /dados
+    volumes:
+      - dados:/dados
+    command: ["pipeline"]
+
+  coleta:
+    build: .
+    image: precos-referencia:latest
+    profiles: ["tarefas"]
+    environment:
+      PRECOS_DATA_DIR: /dados
+    volumes:
+      - dados:/dados
+    entrypoint: ["/usr/local/bin/entrypoint.sh"]
+    command: ["coleta", "--fonte", "pncp", "--inicio", "2026-01-01", "--fim", "2026-01-31"]
+
+volumes:
+  dados:

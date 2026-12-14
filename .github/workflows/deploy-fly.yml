@@ -1,0 +1,57 @@
+name: Deploy no Fly.io
+
+# Implanta a cada push na main, depois que os testes passam.
+#
+# Pre-requisito, feito uma unica vez e sem passar o token a ninguem:
+#   1. fly tokens create deploy --name github-actions --expiry 8760h
+#   2. no GitHub: Settings > Secrets and variables > Actions > New secret
+#      nome FLY_API_TOKEN, valor o token gerado
+#
+# O token fica so no cofre do repositorio. Para revogar: fly tokens revoke.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-fly
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests scripts
+      - run: pytest -q
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: testes
+    # Sem o segredo configurado o job é pulado, em vez de falhar a cada push.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Implantar
+        run: flyctl deploy --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      - name: Conferir /saude
+        run: |
+          APP=$(grep '^app = ' fly.toml | cut -d'"' -f2)
+          for tentativa in $(seq 1 20); do
+            if curl -fsS "https://$APP.fly.dev/saude"; then exit 0; fi
+            sleep 6
+          done
+          echo "a aplicacao nao respondeu apos o deploy"
+          flyctl logs --no-tail || true
+          exit 1
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

@@ -1,0 +1,47 @@
+# Fly.io — configuracao de implantacao.
+#
+#   fly launch --no-deploy --copy-config
+#   fly volumes create dados --size 3 --region gru
+#   fly deploy
+#
+# Regiao gru = Sao Paulo. O volume guarda a base entre deploys.
+#
+# PRECOS_SEED_SINTETICO=1 faz a primeira subida se autopopular com a base
+# sintetica, para o link funcionar de imediato. Nesse modo a interface exibe
+# um aviso de base de demonstracao, porque numero inventado servido como
+# estimativa de preco engana quem consulta. Ao carregar dados reais
+# (fly ssh console -C "/usr/local/bin/entrypoint.sh coleta ..."), troque para 0.
+
+app = "precos-referencia"
+primary_region = "gru"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PRECOS_DATA_DIR = "/dados"
+  PRECOS_WORKERS = "2"
+  PRECOS_SEED_SINTETICO = "1"
+
+[[mounts]]
+  source = "dados"
+  destination = "/dados"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "40s"
+    method = "GET"
+    path = "/saude"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "512mb"
