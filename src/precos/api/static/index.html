@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estimativa de preço de referência</title>
+<meta name="description" content="Estimativa de faixa de preço de referência para contratações públicas a partir de dados abertos.">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+</head>
+<body>
+<a class="pular" href="#resultado">Pular para o resultado</a>
+
+<header class="cabecalho">
+  <div class="conteudo">
+    <h1>Estimativa de preço de referência</h1>
+    <p class="subtitulo">
+      Faixa de preço estimada a partir do preço <strong>homologado</strong> em
+      contratações públicas, com descrições agrupadas por similaridade,
+      correção monetária e corte de valores atípicos.
+    </p>
+  </div>
+</header>
+
+<main class="conteudo">
+
+  <div id="aviso-demo" class="demo" role="status" hidden>
+    <strong>Base de demonstração.</strong> Esta instância está servindo dados
+    <strong>sintéticos</strong>, gerados por script para testar o pipeline. Os
+    valores abaixo <strong>não correspondem a contratações reais</strong> e não
+    servem para nenhuma finalidade prática.
+  </div>
+
+  <form id="busca" class="busca" autocomplete="off">
+    <div class="campo campo-principal">
+      <label for="descricao">Descrição do item</label>
+      <input
+        type="text" id="descricao" name="descricao" required minlength="5"
+        placeholder="ex.: luva de procedimento tamanho M, caixa com 100 unidades"
+        aria-describedby="dica-descricao">
+      <p class="dica" id="dica-descricao">
+        Descreva como apareceria no termo de referência. Informar a embalagem
+        melhora o resultado.
+      </p>
+    </div>
+
+    <div class="linha">
+      <div class="campo">
+        <label for="uf">UF</label>
+        <select id="uf" name="uf">
+          <option value="">Todas</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="data">Data-base</label>
+        <input type="date" id="data" name="data_referencia">
+      </div>
+      <button type="submit" id="enviar">Estimar</button>
+    </div>
+  </form>
+
+  <section class="exemplos" aria-label="Exemplos de consulta">
+    <span>Exemplos:</span>
+    <button type="button" class="chip">luva de procedimento tamanho M, caixa com 100 unidades</button>
+    <button type="button" class="chip">papel sulfite A4 75g, resma de 500 folhas</button>
+    <button type="button" class="chip">café torrado e moído, pacote de 500g</button>
+    <button type="button" class="chip">cadeira giratória com braços</button>
+  </section>
+
+  <section id="resultado" class="resultado" aria-live="polite" aria-busy="false"></section>
+
+</main>
+
+<footer class="rodape conteudo">
+  <p class="aviso">
+    <strong>Subsídio técnico.</strong> Os valores são calculados
+    automaticamente a partir de dados abertos de contratações públicas e
+    <strong>não constituem pesquisa de preços oficial, parecer técnico ou ato
+    administrativo</strong>. Confira sempre as fontes listadas e complemente com
+    pesquisa direta ao mercado antes de instruir qualquer processo.
+  </p>
+  <p class="creditos">
+    Projeto pessoal e independente, sem vínculo com qualquer órgão ou
+    instituição. Fontes: Portal Nacional de Contratações Públicas (PNCP) e
+    portal federal de dados abertos de compras.
+    <a href="/docs">Documentação da API</a>
+  </p>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
