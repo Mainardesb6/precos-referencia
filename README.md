@@ -172,6 +172,32 @@ arquivo.
 O dado que interessa é o **preço unitário homologado** do resultado do item —
 não o estimado, não o de catálogo.
 
+## Banco de preços com dados reais
+
+A configuração padrão sobe com base sintética, para o projeto responder sem
+depender de rede. Para montar um banco de preços de verdade, a partir dos preços
+homologados do Compras.gov.br:
+
+```bash
+python scripts/catalogo.py buscar "escritorio"   # achar o código das classes
+# escolher as classes em config/classes.toml
+python scripts/coletar_precos.py                 # coleta retomável
+python scripts/rodar_pipeline.py                 # bronze -> silver -> gold
+python scripts/avaliar_catalogo.py               # medir contra o catálogo
+```
+
+A coleta é interrompível por construção: cada par (classe, mês) concluído vai
+para a marca d'água, e a execução seguinte continua de onde parou. Oito classes
+por três anos são cerca de 300 requisições — minutos, não horas.
+
+O escopo mora em `config/classes.toml` e é versionado junto com a base, porque
+saber o que **não** entrou é metade da resposta quando um número parece estranho.
+
+Em produção a coleta roda no GitHub Actions e publica a base como asset de
+release; a API baixa no boot via `PRECOS_BASE_URL` e serve somente leitura. Isso
+dispensa disco persistente e deixa a base versionada junto com o código que a
+produziu. Detalhes em [`docs/banco-de-precos.md`](docs/banco-de-precos.md).
+
 ## Volume de produção
 
 A camada silver tem duas implementações equivalentes: `transformacao/silver.py`
