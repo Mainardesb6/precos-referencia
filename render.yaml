@@ -1,0 +1,65 @@
+# Render — Blueprint da estimativa de preco de referencia.
+#
+# Este arquivo ja esta na raiz: em Render > New > Blueprint, basta conectar o
+# repositorio e clicar em Apply. Cada push na main redistribui sozinho, sem
+# token e sem workflow.
+#
+# A configuracao abaixo e a GRATUITA, pensada para o link de demonstracao.
+# Sem disco, de proposito: a base sintetica e gerada na partida, entao nao ha
+# nada a persistir. O plano gratuito nao aceita disco de qualquer forma.
+#
+# O que esperar do plano gratuito:
+#   - hiberna apos 15 min sem acesso e leva cerca de 1 min para acordar;
+#   - o sistema de arquivos e efemero (some a cada reinicio);
+#   - servico hibernado nao consome as horas gratuitas do mes.
+#
+# Para dados reais do PNCP e servico sempre ligado, veja o bloco comentado no
+# fim do arquivo.
+
+services:
+  - type: web
+    name: precos-referencia
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: oregon
+    plan: free
+    healthCheckPath: /saude
+    envVars:
+      - key: PRECOS_DATA_DIR
+        value: /dados
+      - key: PRECOS_WORKERS
+        value: "1"
+      # Gera a base sintetica na partida quando a camada gold esta vazia. A
+      # interface exibe o aviso de base de demonstracao enquanto isso durar.
+      - key: PRECOS_SEED_SINTETICO
+        value: "1"
+
+# ---------------------------------------------------------------------------
+# Versao paga (plano starter, US$ 7/mes por servico): nao hiberna e aceita
+# disco. E o que faz sentido com dados reais do PNCP, que levam minutos para
+# coletar e nao podem sumir a cada reinicio.
+#
+# Com disco, a coleta vira um cron job separado apontando para o mesmo
+# repositorio, rodando "entrypoint.sh coleta" na periodicidade que voce
+# escolher — o workflow de coleta do GitHub Actions cobre o mesmo papel de
+# graca, se preferir manter tudo em um servico so.
+#
+# services:
+#   - type: web
+#     name: precos-referencia
+#     runtime: docker
+#     dockerfilePath: ./Dockerfile
+#     region: oregon
+#     plan: starter
+#     healthCheckPath: /saude
+#     envVars:
+#       - key: PRECOS_DATA_DIR
+#         value: /dados
+#       - key: PRECOS_WORKERS
+#         value: "2"
+#       - key: PRECOS_SEED_SINTETICO
+#         value: "0"
+#     disk:
+#       name: dados
+#       mountPath: /dados
+#       sizeGB: 3

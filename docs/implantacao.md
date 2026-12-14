@@ -18,7 +18,7 @@ Dockerfile                        imagem multi-stage, usuário não-root, health
 docker/entrypoint.sh              api | pipeline | coleta | avaliacao
 docker-compose.yml                 API + volume de dados + tarefas em lote
 fly.toml                           Fly.io, região gru, volume montado em /dados
-deploy/render.yaml                 Render (mover para a raiz)
+render.yaml                        Render (Blueprint, plano gratuito)
 .github/workflows/ci.yml           lint, testes, pipeline e build da imagem
 .github/workflows/deploy-fly.yml   deploy automático na main
 .github/workflows/coleta.yml       coleta mensal agendada
@@ -27,7 +27,7 @@ deploy/render.yaml                 Render (mover para a raiz)
 A imagem é descartável; **o volume `/dados` é o que importa.** Trocar a base não
 exige novo deploy, e um novo deploy não apaga a base.
 
-## Caminho 1 — VPS própria (recomendado para uso real na UENP)
+## Caminho 1 — VPS própria (a de maior controle)
 
 É o que dá controle, custo previsível (€4 a €6/mês em Hetzner ou Contabo) e não
 hiberna. A Oracle Cloud tem camada gratuita permanente com 1 GB de RAM, que
@@ -125,7 +125,34 @@ suspensa quando ninguém acessa, então o consumo real de um projeto de portfól
 é baixo. O volume de 3 GB é cobrado por mês independentemente de acesso. Confira
 os valores atuais na página de preços do Fly antes de subir — eles mudam.
 
-## Caminho 3 — Hugging Face Spaces (vitrine acadêmica, sem cartão)
+## Caminho 3 — Render (o de menos passos)
+
+*New → Blueprint*, conecta o repositório, *Apply*. O `render.yaml` já está na
+raiz e o `Dockerfile` já existe, então não há nada a configurar: cada push na
+`main` redistribui sozinho, sem token e sem workflow — a diferença para o
+Fly.io.
+
+O arquivo vem com a configuração **gratuita**, e isso tem consequências que
+valem saber antes de mandar o link para alguém:
+
+| | Grátis | Starter (US$ 7/mês) |
+| --- | --- | --- |
+| Hiberna sem uso | sim, após 15 min sem tráfego | não |
+| Primeira consulta depois | cerca de 1 min acordando | imediata |
+| Disco persistente | não aceita | sim, US$ 0,25/GB ao mês |
+| Arquivos gravados | somem a cada reinício | ficam no disco |
+
+Serviço hibernado não consome as horas gratuitas do mês, então o link de
+demonstração sai de graça mesmo. O incômodo é só o primeiro acesso depois de
+horas parado: quem abrir espera o minuto de partida achando que travou.
+
+A configuração gratuita **não usa disco de propósito**, e não por limitação: a
+base sintética é gerada na partida, então não há o que persistir. Disco passa a
+importar quando entram dados reais do PNCP, que levam minutos para coletar e não
+podem sumir a cada reinício — e aí já é caso de plano pago, que está comentado
+no fim do `render.yaml`.
+
+## Caminho 4 — Hugging Face Spaces (vitrine acadêmica, sem cartão)
 
 Space do tipo **Docker**, CPU gratuita, link público e permanente. Aponte o
 `app_port` para 8000 no cabeçalho do `README.md` do Space e suba o repositório.
@@ -134,7 +161,7 @@ para o Space se autopopular com a base sintética a cada reinício, ou baixe as
 camadas `silver/gold` de um *dataset* do próprio Hugging Face no boot. Para
 demonstração é perfeito; para dado real atualizado, não.
 
-## Caminho 4 — servidor institucional
+## Caminho 5 — servidor institucional
 
 Só faz sentido se um dia o projeto deixar de ser pessoal e for adotado por
 alguma organização. Nesse cenário o pedido à área de TI costuma destravar com
