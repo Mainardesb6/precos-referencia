@@ -1,28 +1,40 @@
-name: Coleta mensal
+name: Coleta e publicação da base
 
-# Coleta o mes anterior nas APIs publicas, reprocessa o pipeline e publica as
-# camadas silver/gold como artefato. Serve de alternativa a um servidor sempre
-# ligado: a base e reconstruida por agendamento e baixada pela API no deploy.
+# A coleta roda aqui, e não no serviço que atende as consultas: coletar é
+# tarefa em lote que termina, consultar é processo longo que só lê. Separá-las
+# é o que permite a API rodar em plano gratuito sem disco nenhum.
 #
-# Se preferir gravar em banco (Postgres/Supabase), troque o passo de artefato
-# por um de carga - o restante do fluxo nao muda.
+# Cada execução publica uma release com a base pronta. A API baixa no boot
+# (PRECOS_BASE_URL), então a base fica versionada junto com o código que a
+# produziu — dá para dizer "a estimativa de março usou a base base-2026.03".
 
 on:
   schedule:
-    - cron: "17 6 3 * *" # dia 3 de cada mes, 06:17 UTC (03:17 em Brasilia)
+    # Dia 3, 04:17 UTC (01:17 em Brasília). Dia 3 porque o mês anterior já
+    # fechou; 04:17 porque minuto redondo é quando todo mundo agenda.
+    - cron: "17 4 3 * *"
   workflow_dispatch:
     inputs:
-      inicio:
-        description: "Data inicial (AAAA-MM-DD)"
+      meses:
+        description: "Meses de histórico a cobrir"
         required: false
-      fim:
-        description: "Data final (AAAA-MM-DD)"
+        default: "36"
+      classes:
+        description: "Códigos de classe separados por vírgula (vazio = config)"
         required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: coleta-base
+  cancel-in-progress: false
 
 jobs:
   coletar:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
@@ -33,31 +45,91 @@ jobs:
 
       - run: pip install -e .
 
-      - name: Definir janela
-        id: janela
+      - name: Recuperar a base da última release
+        # Sem isto, cada execução recomeça do zero. Com isto, a marca d'água
+        # vem junto e a coleta pede à API só o que falta.
+        continue-on-error: true
         run: |
-          if [ -n "${{ inputs.inicio }}" ]; then
-            echo "inicio=${{ inputs.inicio }}" >> "$GITHUB_OUTPUT"
-            echo "fim=${{ inputs.fim }}" >> "$GITHUB_OUTPUT"
+          ultima=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' || true)
+          if [ -n "$ultima" ]; then
+            echo "partindo de $ultima"
+            gh release download "$ultima" --pattern 'base-*.tar.gz' --output base.tar.gz
+            mkdir -p data && tar -xzf base.tar.gz -C data
+            echo "BASE_ANTERIOR=$ultima" >> "$GITHUB_ENV"
           else
-            echo "inicio=$(date -d 'last month' +%Y-%m-01)" >> "$GITHUB_OUTPUT"
-            echo "fim=$(date -d "$(date +%Y-%m-01) -1 day" +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+            echo "nenhuma release anterior: carga inicial"
           fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-      - name: Coletar do PNCP
+      - name: Coletar preços praticados
         run: |
-          python scripts/coletar.py --fonte pncp \
-            --inicio "${{ steps.janela.outputs.inicio }}" \
-            --fim "${{ steps.janela.outputs.fim }}"
+          python scripts/coletar_precos.py \
+            --meses "${{ inputs.meses || '36' }}" \
+            --classes "${{ inputs.classes }}" \
+            --retomar
+        env:
+          PRECOS_DATA_DIR: data
 
-      - name: Reprocessar pipeline
-        run: python scripts/rodar_pipeline.py --json
+      - name: Processar bronze -> silver -> gold
+        run: python scripts/rodar_pipeline.py
+        env:
+          PRECOS_DATA_DIR: data
 
-      - name: Publicar camadas processadas
-        uses: actions/upload-artifact@v4
-        with:
-          name: base-${{ steps.janela.outputs.inicio }}
-          path: |
-            data/silver
-            data/gold
-          retention-days: 90
+      - name: Conferir que a base tem conteúdo
+        # Publicar uma release vazia é pior que não publicar: a API baixaria
+        # nada e subiria dizendo que está tudo certo.
+        run: |
+          python - <<'PY'
+          import sys
+          from pathlib import Path
+          gold = Path("data/gold/clusters.json")
+          if not gold.exists() or gold.stat().st_size < 64:
+              sys.exit("camada gold vazia ou ausente: nada a publicar")
+          print(f"gold ok: {gold.stat().st_size} bytes")
+          PY
+
+      - name: Empacotar
+        id: pacote
+        run: |
+          versao="$(date -u +%Y.%m.%d)"
+          arquivo="base-${versao}.tar.gz"
+          tar -czf "$arquivo" -C data bronze silver gold
+          echo "versao=$versao"   >> "$GITHUB_OUTPUT"
+          echo "arquivo=$arquivo" >> "$GITHUB_OUTPUT"
+          ls -lh "$arquivo"
+
+      - name: Escrever as notas da release
+        # Em arquivo, e não em heredoc dentro do YAML: heredoc indentado não
+        # fecha (o delimitador precisa da coluna zero) e o erro só aparece na
+        # execução, depois de a coleta inteira já ter rodado.
+        run: |
+          {
+            echo "Base de preços praticados montada a partir do módulo de pesquisa"
+            echo "de preço do Compras.gov.br, nas classes declaradas em"
+            echo "\`config/classes.toml\`."
+            echo
+            echo "Partiu de: ${BASE_ANTERIOR:-carga inicial}"
+            echo
+            echo "Para servir esta base, aponte a aplicação para o arquivo:"
+            echo
+            echo '```'
+            echo "PRECOS_BASE_URL=${URL_BASE}"
+            echo '```'
+            echo
+            echo "Os preços são homologados e públicos. A base é instrumento de"
+            echo "estudo e de crítica de ordem de grandeza; não substitui a fonte"
+            echo "oficial em pesquisa de preços de processo administrativo."
+          } > notas.md
+          cat notas.md
+        env:
+          URL_BASE: https://github.com/${{ github.repository }}/releases/download/base-${{ steps.pacote.outputs.versao }}/${{ steps.pacote.outputs.arquivo }}
+
+      - name: Publicar release
+        run: |
+          gh release create "base-${{ steps.pacote.outputs.versao }}" \
+            "${{ steps.pacote.outputs.arquivo }}" \
+            --title "Base de preços ${{ steps.pacote.outputs.versao }}" \
+            --notes-file notas.md
+        env:
+          GH_TOKEN: ${{ github.token }}
