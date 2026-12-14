@@ -30,7 +30,8 @@ ERROS_TRANSITORIOS = (
 
 # Nomes que as APIs usam para a lista de resultados e para o total de paginas.
 CHAVES_DADOS = ("data", "resultado", "items", "itens", "content", "registros")
-CHAVES_TOTAL_PAGINAS = ("totalPaginas", "total_paginas", "totalPages", "paginasRestantes")
+CHAVES_TOTAL_PAGINAS = ("totalPaginas", "total_paginas", "totalPages")
+CHAVES_PAGINAS_RESTANTES = ("paginasRestantes", "paginas_restantes")
 CHAVES_TOTAL_REGISTROS = ("totalRegistros", "total_registros", "totalElements", "total")
 
 
@@ -139,6 +140,9 @@ class ClienteAPI:
                     total_paginas = int(total_paginas)
 
             if isinstance(total_paginas, int) and pagina >= total_paginas:
+                return
+            restantes = primeiro_presente(corpo, CHAVES_PAGINAS_RESTANTES)
+            if isinstance(restantes, int) and restantes <= 0:
                 return
             if len(registros) < self.page_size:
                 return

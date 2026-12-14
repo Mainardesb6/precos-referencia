@@ -58,6 +58,49 @@ class ItemContratado(BaseModel):
     modalidade: str | None = None
     fornecedor_cnpj: str | None = None
 
+    # --- Campos do catalogo federal (CATMAT/CATSER) ---------------------
+    # Presentes no modulo de pesquisa de preco do Compras.gov.br e ausentes
+    # no PNCP. Sao o que torna possivel medir o agrupamento e a normalizacao
+    # contra verdade de campo, em vez de so contra verdade sintetica.
+    codigo_classe: str | None = None
+    nome_classe: str | None = None
+    codigo_pdm: str | None = Field(
+        default=None,
+        description="Padrao Descritivo de Material: subdivisao da classe, "
+        "mais fina que ela e mais grossa que o item",
+    )
+    nome_pdm: str | None = None
+    unidade_fornecimento: str | None = Field(
+        default=None, description="Embalagem declarada: FRASCO, CAIXA, RESMA..."
+    )
+    capacidade_unidade_fornecimento: str | None = Field(
+        default=None,
+        description="Capacidade declarada da embalagem. E o fator que a "
+        "normalizacao textual precisa adivinhar quando a fonte nao o informa.",
+    )
+    marca: str | None = None
+    criterio_julgamento: str | None = Field(
+        default=None,
+        description="Quando e 'maior desconto', o preco unitario nao e "
+        "comparavel com o dos demais criterios: veja preco_comparavel.",
+    )
+    percentual_maior_desconto: float | None = None
+    poder: str | None = None
+    esfera: str | None = None
+
+    @property
+    def preco_comparavel(self) -> bool:
+        """Se o preco unitario pode entrar na mesma distribuicao dos demais.
+
+        Itens julgados por **maior desconto** tem preco unitario que exprime
+        outra coisa: o desconto sobre uma tabela de referencia, nao o preco
+        que o mercado pediu. Misturar os dois contamina a mediana de forma
+        silenciosa, que e o pior modo de contaminar.
+        """
+        if self.criterio_julgamento is None:
+            return True
+        return "desconto" not in self.criterio_julgamento.casefold()
+
     @field_validator("preco_unitario")
     @classmethod
     def _preco_positivo(cls, v: Decimal) -> Decimal:

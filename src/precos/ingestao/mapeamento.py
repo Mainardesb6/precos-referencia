@@ -16,7 +16,15 @@ from typing import Any
 from precos.dominio.modelos import Fonte, ItemContratado, TipoCatalogo
 
 CANDIDATOS: dict[str, tuple[str, ...]] = {
-    "id_externo": ("numeroItem", "numero_item", "idItem", "id", "sequencialItem"),
+    "id_externo": (
+        "idCompraItem",
+        "idItemCompra",
+        "numeroItem",
+        "numero_item",
+        "idItem",
+        "id",
+        "sequencialItem",
+    ),
     "id_contratacao": (
         "numeroControlePNCP",
         "numero_controle_pncp",
@@ -51,17 +59,39 @@ CANDIDATOS: dict[str, tuple[str, ...]] = {
     ),
     "data_resultado": (
         "dataResultado",
+        "dataCompra",
         "dataHomologacao",
         "dataAssinatura",
         "dataPublicacaoPncp",
         "dataInclusao",
     ),
-    "uf": ("ufSigla", "uf", "siglaUf", "unidadeFederativa"),
+    "uf": ("ufSigla", "uf", "siglaUf", "estado", "unidadeFederativa"),
     "municipio": ("municipioNome", "municipio", "nomeMunicipio"),
     "orgao_cnpj": ("orgaoCnpj", "cnpjOrgao", "niOrgao", "cnpj"),
     "orgao_nome": ("orgaoRazaoSocial", "nomeOrgao", "orgaoNome", "razaoSocialOrgao"),
     "modalidade": ("modalidadeNome", "modalidade", "nomeModalidade", "modalidadeContratacao"),
     "fornecedor_cnpj": ("niFornecedor", "cnpjFornecedor", "fornecedorCnpj", "documentoFornecedor"),
+    # Campos do modulo de pesquisa de preco do Compras.gov.br. O PNCP nao os
+    # tem: ficam nulos la, e o codigo a jusante trata nulo como "desconhecido",
+    # nunca como zero.
+    "codigo_classe": ("codigoClasse", "codigo_classe"),
+    "nome_classe": ("nomeClasse", "nome_classe"),
+    "codigo_pdm": ("codigoPdm", "codigo_pdm"),
+    "nome_pdm": ("nomePdm", "nome_pdm"),
+    "unidade_fornecimento": (
+        "siglaUnidadeFornecimento",
+        "nomeUnidadeFornecimento",
+        "unidadeFornecimento",
+    ),
+    "capacidade_unidade_fornecimento": (
+        "capacidadeUnidadeFornecimento",
+        "capacidade_unidade_fornecimento",
+    ),
+    "marca": ("marca",),
+    "criterio_julgamento": ("criterioJulgamento", "criterio_julgamento"),
+    "percentual_maior_desconto": ("percentualMaiorDesconto", "percentual_maior_desconto"),
+    "poder": ("poder",),
+    "esfera": ("esfera",),
 }
 
 _LIMPAR_NUMERO = re.compile(r"[^\d,.\-]")
@@ -130,7 +160,12 @@ def para_float(valor: Any) -> float | None:
     return float(convertido) if convertido is not None else None
 
 
-def mapear_item(registro: dict[str, Any], fonte: Fonte) -> ItemContratado | None:
+def mapear_item(
+    registro: dict[str, Any],
+    fonte: Fonte,
+    *,
+    tipo: TipoCatalogo | None = None,
+) -> ItemContratado | None:
     """Converte um registro bruto em ``ItemContratado``.
 
     Retorna ``None`` quando faltam os campos minimos (descricao, preco e data):
@@ -146,57 +181,47 @@ def mapear_item(registro: dict[str, Any], fonte: Fonte) -> ItemContratado | None
     if not descricao or preco is None or preco <= 0 or data_resultado is None:
         return None
 
-    tipo_bruto = str(plano.get("materialOuServico") or plano.get("tipoItem") or "").lower()
-    if tipo_bruto.startswith("m"):
-        tipo = TipoCatalogo.MATERIAL
-    elif tipo_bruto.startswith("s"):
-        tipo = TipoCatalogo.SERVICO
-    else:
-        tipo = None
+    if tipo is None:
+        tipo_bruto = str(plano.get("materialOuServico") or plano.get("tipoItem") or "").lower()
+        if tipo_bruto.startswith("m"):
+            tipo = TipoCatalogo.MATERIAL
+        elif tipo_bruto.startswith("s"):
+            tipo = TipoCatalogo.SERVICO
 
     id_contratacao = str(_buscar(plano, "id_contratacao") or "desconhecida")
     id_item = str(_buscar(plano, "id_externo") or "0")
+
+    def texto(campo: str) -> str | None:
+        valor = _buscar(plano, campo)
+        return str(valor).strip() or None if valor is not None else None
 
     return ItemContratado(
         id_externo=f"{fonte.value}:{id_contratacao}:{id_item}",
         fonte=fonte,
         id_contratacao=id_contratacao,
         descricao=str(descricao).strip(),
-        codigo_catalogo=(
-            str(_buscar(plano, "codigo_catalogo"))
-            if _buscar(plano, "codigo_catalogo") is not None
-            else None
-        ),
+        codigo_catalogo=texto("codigo_catalogo"),
         tipo_catalogo=tipo,
-        grupo_catalogo=(
-            str(_buscar(plano, "grupo_catalogo"))
-            if _buscar(plano, "grupo_catalogo") is not None
-            else None
-        ),
-        unidade_medida=(
-            str(_buscar(plano, "unidade_medida"))
-            if _buscar(plano, "unidade_medida") is not None
-            else None
-        ),
+        grupo_catalogo=texto("grupo_catalogo"),
+        unidade_medida=texto("unidade_medida"),
         quantidade=para_float(_buscar(plano, "quantidade")),
         preco_unitario=preco,
         data_resultado=data_resultado,
-        uf=(str(_buscar(plano, "uf")) if _buscar(plano, "uf") is not None else None),
-        municipio=(
-            str(_buscar(plano, "municipio")) if _buscar(plano, "municipio") is not None else None
-        ),
-        orgao_cnpj=(
-            str(_buscar(plano, "orgao_cnpj")) if _buscar(plano, "orgao_cnpj") is not None else None
-        ),
-        orgao_nome=(
-            str(_buscar(plano, "orgao_nome")) if _buscar(plano, "orgao_nome") is not None else None
-        ),
-        modalidade=(
-            str(_buscar(plano, "modalidade")) if _buscar(plano, "modalidade") is not None else None
-        ),
-        fornecedor_cnpj=(
-            str(_buscar(plano, "fornecedor_cnpj"))
-            if _buscar(plano, "fornecedor_cnpj") is not None
-            else None
-        ),
+        uf=texto("uf"),
+        municipio=texto("municipio"),
+        orgao_cnpj=texto("orgao_cnpj"),
+        orgao_nome=texto("orgao_nome"),
+        modalidade=texto("modalidade"),
+        codigo_classe=texto("codigo_classe"),
+        nome_classe=texto("nome_classe"),
+        codigo_pdm=texto("codigo_pdm"),
+        nome_pdm=texto("nome_pdm"),
+        unidade_fornecimento=texto("unidade_fornecimento"),
+        capacidade_unidade_fornecimento=texto("capacidade_unidade_fornecimento"),
+        marca=texto("marca"),
+        criterio_julgamento=texto("criterio_julgamento"),
+        percentual_maior_desconto=para_float(_buscar(plano, "percentual_maior_desconto")),
+        poder=texto("poder"),
+        esfera=texto("esfera"),
+        fornecedor_cnpj=texto("fornecedor_cnpj"),
     )
