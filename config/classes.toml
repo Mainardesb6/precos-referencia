@@ -1,0 +1,57 @@
+# Escopo da coleta: quais classes do catalogo federal entram no banco.
+#
+# Classe e a unidade certa de escopo - larga o bastante para render base util,
+# estreita o bastante para a carga inicial terminar. Para descobrir o codigo de
+# uma classe pelo nome:
+#
+#     python scripts/catalogo.py buscar "material de escritorio"
+#
+# Comece por poucas classes e amplie. Cada classe acrescenta uma requisicao por
+# mes de historico, entao 20 classes por 3 anos sao 720 requisicoes - minutos,
+# nao horas. No modo de reserva (um pedido por item do catalogo) o custo sobe
+# muito, e o coletor avisa qual modo esta usando.
+
+[coleta]
+# Janela de historico, em meses, contados para tras a partir de hoje.
+meses_de_historico = 36
+
+# Pausa entre requisicoes, em segundos. Cortesia com servico publico gratuito:
+# nao ha razao para coletar o mais rapido que o servidor aguenta.
+pausa_segundos = 0.25
+
+# Itens julgados por maior desconto entram na base? O preco unitario deles
+# exprime desconto sobre tabela, nao preco de mercado.
+excluir_maior_desconto = true
+
+# Classes a coletar. O nome e so para leitura humana; o que vale e o codigo.
+[[classes]]
+codigo = "7510"
+nome = "Artigos para escritorio"
+
+[[classes]]
+codigo = "7520"
+nome = "Acessorios para escritorio e mesa"
+
+[[classes]]
+codigo = "7930"
+nome = "Materiais de limpeza e polimento"
+
+[[classes]]
+codigo = "6505"
+nome = "Medicamentos"
+
+[[classes]]
+codigo = "6515"
+nome = "Instrumentos e equipamentos medicos e cirurgicos"
+
+[[classes]]
+codigo = "7021"
+nome = "Equipamentos de processamento de dados"
+
+[[classes]]
+codigo = "7110"
+nome = "Mobiliario de escritorio"
+
+[[classes]]
+codigo = "8510"
+nome = "Artigos de higiene pessoal"
